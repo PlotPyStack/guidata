@@ -1,5 +1,11 @@
 # Version 3.17 #
 
+## guidata Version 3.17.4 ##
+
+🛠 Bug fixes:
+
+* **Warnings and wrong cell colors in the array editor with non-finite values** — opening an array containing infinite values in the array editor (e.g. the result of a division by an image containing zeros, in DataLab) printed `RuntimeWarning` messages (`invalid value encountered in scalar divide`) and gave the same background color to all the cells, whatever their value; NaN values were colored almost like the minimum value. Background colors now depend only on the finite values of the array: infinite and NaN values are shown without background color, and only the finite values entered in the editor extend the color range (fixes [Issue #162](https://github.com/PlotPyStack/guidata/issues/162)).
+
 ## guidata Version 3.17.3 ##
 
 🛠 Bug fixes:

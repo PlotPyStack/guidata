@@ -502,9 +502,12 @@ class BaseArrayModel(QAbstractTableModel, Generic[AnyArrayHandler, AnySupportedA
             and value is not np.ma.masked
         ):
             try:
-                hue = self.hue0 + self.dhue * (
-                    float(self.vmax) - self.color_func(value)
-                ) / (float(self.vmax) - self.vmin)
+                color_value = self.color_func(value)
+                if not np.isfinite(color_value):
+                    return None
+                hue = self.hue0 + self.dhue * (float(self.vmax) - color_value) / (
+                    float(self.vmax) - self.vmin
+                )
                 hue = float(np.abs(hue))
                 color = QColor.fromHsvF(hue, self.sat, self.val, self.alp)
                 return color
@@ -551,11 +554,11 @@ class BaseArrayModel(QAbstractTableModel, Generic[AnyArrayHandler, AnySupportedA
 
         self.set_value((i, j), val)
         self.dataChanged.emit(index, index)
-        if isinstance(val, (int, float, complex)):
-            if val > self.vmax:
-                self.vmax = val
-            if val < self.vmin:
-                self.vmin = val
+        if self.vmin is not None and isinstance(val, (int, float, complex)):
+            color_value = self.color_func(val)
+            if np.isfinite(color_value):
+                self.vmax = max(self.vmax, color_value)
+                self.vmin = min(self.vmin, color_value)
         return True
 
     def default_slice(self) -> tuple[slice | int, ...]:
@@ -649,21 +652,30 @@ class BaseArrayModel(QAbstractTableModel, Generic[AnyArrayHandler, AnySupportedA
                 self.cols_loaded = self.total_cols
 
     def set_hue_values(self) -> None:
-        """Set hue values depending on array values (min/max)"""
+        """Set hue values depending on array values (min/max)
+
+        Only finite values are taken into account: background coloring is disabled
+        when the array has no finite value, or when its values cannot be colored.
+        """
         try:
-            self.vmin = np.nanmin(self.color_func(self.get_array()))
-            self.vmax = np.nanmax(self.color_func(self.get_array()))
-            if self.vmax == self.vmin:
-                self.vmin -= 1
-            self.hue0 = self.huerange[0]
-            self.dhue = self.huerange[1] - self.huerange[0]
-            self.bgcolor_enabled = True
+            values = np.ma.masked_invalid(self.color_func(self.get_array()))
+            values = values.compressed()
+            if values.size > 0:
+                self.vmin = values.min()
+                self.vmax = values.max()
+                if self.vmax == self.vmin:
+                    self.vmin -= 1
+                self.hue0 = self.huerange[0]
+                self.dhue = self.huerange[1] - self.huerange[0]
+                self.bgcolor_enabled = True
+                return
         except (TypeError, ValueError):
-            self.vmin = None
-            self.vmax = None
-            self.hue0 = None
-            self.dhue = None
-            self.bgcolor_enabled = False
+            pass
+        self.vmin = None
+        self.vmax = None
+        self.hue0 = None
+        self.dhue = None
+        self.bgcolor_enabled = False
 
     @handle_size_change(rows=True)
     def insert_row(
