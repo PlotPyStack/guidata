@@ -12,9 +12,11 @@ Unit tests for arrayeditor.py and its rows/columns insertion/deletion features
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as np
+from qtpy.QtCore import Qt
 
 from guidata.env import execenv
 from guidata.qthelpers import qt_app_context
@@ -212,6 +214,41 @@ def test_arrayeditor() -> None:
         execenv.print("OK")
 
 
+def test_arrayeditor_non_finite_values() -> None:
+    """Test background colors of an array containing non-finite values"""
+    data = np.array([[1.0, 2.0, np.nan], [np.inf, -np.inf, 3.0]])
+    with qt_app_context(), warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        dlg = ArrayEditor()
+        dlg.setup_and_check(data, "Non-finite values")
+        model = dlg.arraywidget.model
+        assert (model.vmin, model.vmax) == (1.0, 3.0)
+        hues = {}
+        for i, j in np.ndindex(data.shape):
+            index = model.index(i, j)
+            color = model.data(index, Qt.ItemDataRole.BackgroundColorRole)
+            if np.isfinite(data[i, j]):
+                hues[data[i, j]] = color.hueF()
+            else:
+                assert color is None
+        assert hues[1.0] > hues[2.0] > hues[3.0]
+
+        # Only finite values entered by the user extend the color range
+        assert model.setData(model.index(0, 0), "inf")
+        assert (model.vmin, model.vmax) == (1.0, 3.0)
+        assert model.setData(model.index(0, 1), "5")
+        assert (model.vmin, model.vmax) == (1.0, 5.0)
+
+        # Without any finite value, background coloring is disabled
+        dlg = ArrayEditor()
+        dlg.setup_and_check(np.array([[np.nan, np.inf], [-np.inf, np.nan]]), "")
+        model = dlg.arraywidget.model
+        assert not model.bgcolor_enabled
+        assert model.setData(model.index(0, 0), "1")
+        execenv.print("OK")
+
+
 if __name__ == "__main__":
     test_arrayeditor()
+    test_arrayeditor_non_finite_values()
     # pprint(MODIFIED_BASIC_ARRAYS)
