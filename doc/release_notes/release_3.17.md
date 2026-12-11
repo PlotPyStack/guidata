@@ -5,6 +5,7 @@
 🛠 Bug fixes:
 
 * **Warnings and wrong cell colors in the array editor with non-finite values** — opening an array containing infinite values in the array editor (e.g. the result of a division by an image containing zeros, in DataLab) printed `RuntimeWarning` messages (`invalid value encountered in scalar divide`) and gave the same background color to all the cells, whatever their value; NaN values were colored almost like the minimum value. Background colors now depend only on the finite values of the array: infinite and NaN values are shown without background color, and only the finite values entered in the editor extend the color range (fixes [Issue #162](https://github.com/PlotPyStack/guidata/issues/162)).
+* **Crash when writing to the console while drawing** — with the internal console (`Console` or `DockableConsole`, e.g. in DataLab), an application could close abruptly, without any error message, when some output (a warning, a log message, `print`) was written to `sys.stdout` or `sys.stderr` while a widget was being drawn: for example, as soon as the X-range statistics tool of PlotPy was used in DataLab. Showing the output in the console processed the pending events of the application in the middle of the drawing. The output written from the main thread is now shown in the console as soon as the application is idle again, and the output of the commands entered in the console is shown as before (fixes [Issue #164](https://github.com/PlotPyStack/guidata/issues/164)).
 
 ## guidata Version 3.17.3 ##
 
