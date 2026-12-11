@@ -22,7 +22,7 @@ import sys
 import threading
 from time import time
 
-from qtpy.QtCore import QEventLoop, QObject, Signal, Slot
+from qtpy.QtCore import QEventLoop, QObject, Qt, Signal, Slot
 from qtpy.QtWidgets import QMessageBox
 
 from guidata.config import CONF, _
@@ -222,8 +222,13 @@ class InternalShell(PythonShellWidget):
         self.interpreter = Interpreter(
             namespace, self.exitfunc, SysOutput, WidgetProxy, self.debug
         )
-        self.interpreter.stdout_write.data_avail.connect(self.stdout_avail)
-        self.interpreter.stderr_write.data_avail.connect(self.stderr_avail)
+        # Output may be written from the GUI thread while another widget is being
+        # painted (e.g. a warning emitted by a plot item): writing it to the console
+        # processes events, which would invalidate the painter of that widget. The
+        # output is therefore always written once control returns to the event loop.
+        queued = Qt.ConnectionType.QueuedConnection
+        self.interpreter.stdout_write.data_avail.connect(self.stdout_avail, queued)
+        self.interpreter.stderr_write.data_avail.connect(self.stderr_avail, queued)
         self.interpreter.widget_proxy.sig_set_readonly.connect(self.setReadOnly)
         self.interpreter.widget_proxy.sig_new_prompt.connect(self.new_prompt)
         self.interpreter.widget_proxy.sig_edit.connect(self.edit_script)
@@ -276,6 +281,12 @@ class InternalShell(PythonShellWidget):
         if data:
             self.write(data, error=True)
             self.flush(error=True)
+
+    def new_prompt(self, prompt):
+        """Print a new prompt, after the output of the interpreter not written yet"""
+        self.stdout_avail()
+        self.stderr_avail()
+        super().new_prompt(prompt)
 
     # ------Raw input support
     def wait_input(self, prompt=""):
